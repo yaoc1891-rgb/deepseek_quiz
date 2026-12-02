@@ -2,33 +2,47 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>算法刷题小站 | LeetCode Mini</title>
-  <link rel="stylesheet" href="style.css" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>上海历史二模 · 刷题版</title>
+  <link rel="stylesheet" href="sh-history-style.css" />
 </head>
 <body>
-  <header>
-    <h1>🎯 算法刷题小站</h1>
-    <p>专注基础 & 面试高频题｜纯前端 · 零部署 · 可离线</p>
+  <!-- 顶部状态栏 -->
+  <header class="status-bar">
+    <div class="progress">✅ 正确率：<span id="accuracy">--%</span>（<span id="score">0</span>/<span id="total">0</span>）</div>
+    <button id="reset-btn" class="btn-reset">🔄 重做本卷</button>
   </header>
 
-  <main>
-    <section class="sidebar">
-      <h2>题目列表</h2>
-      <ul id="problem-list"></ul>
-    </section>
+  <!-- 试卷主体 -->
+  <main id="exam-main"></main>
 
-    <section class="content" id="problem-detail">
-      <div class="placeholder">请选择一道题目开始练习 👇</div>
-    </section>
-  </main>
-
-  <footer>
-    <p>✨ 基于 GitHub 托管｜支持 GitHub Pages 免费部署</p>
+  <!-- 底部操作栏 -->
+  <footer class="action-bar">
+    <button id="prev-btn" class="btn-nav">◀ 上一题</button>
+    <button id="next-btn" class="btn-nav">下一题 ▶</button>
   </footer>
 
-  <!-- 加载顺序：data → script -->
-  <script src="data.js"></script>
-  <script src="script.js"></script>
-</body>
-</html>
+  <!-- 加载数据与脚本 -->
+  <script src="sh-history-data.js"></script>
+  <script>
+    // ✅ iPhone 专属初始化
+    document.addEventListener('DOMContentLoaded', () => {
+      const main = document.getElementById('exam-main');
+      const accuracyEl = document.getElementById('accuracy');
+      const scoreEl = document.getElementById('score');
+      const totalEl = document.getElementById('total');
+      const resetBtn = document.getElementById('reset-btn');
+      const prevBtn = document.getElementById('prev-btn');
+      const nextBtn = document.getElementById('next-btn');
+
+      let currentQ = 0;
+      let userAnswers = {};
+      let correctCount = 0;
+
+      // 渲染当前题
+      function renderQuestion() {
+        const q = SH_HISTORY_QUESTIONS[currentQ];
+        if (!q) return;
+
