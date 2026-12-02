@@ -1,4 +1,4 @@
-// ✅ 封装 IndexedDB 操作｜iOS Safari 100% 支持
+// ✅ IndexedDB 封装｜专为 iOS Safari 优化｜支持大量试卷
 const DB_NAME = 'PaperHubDB';
 const STORE_NAME = 'papers';
 
@@ -36,3 +36,27 @@ export const DB = {
     return new Promise((resolve, reject) => {
       const req = store.getAll();
       req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  },
+  async getPaperById(id) {
+    const db = await openDB();
+    const tx = db.transaction(STORE_NAME, 'readonly');
+    const store = tx.objectStore(STORE_NAME);
+    return new Promise((resolve, reject) => {
+      const req = store.get(id);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  },
+  async deletePaper(id) {
+    const db = await openDB();
+    const tx = db.transaction(STORE_NAME, 'readwrite');
+    const store = tx.objectStore(STORE_NAME);
+    return new Promise((resolve, reject) => {
+      const req = store.delete(id);
+      req.onsuccess = () => resolve();
+      req.onerror = () => reject(req.error);
+    });
+  }
+};
