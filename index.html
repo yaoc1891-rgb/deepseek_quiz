@@ -46,3 +46,104 @@
         const q = SH_HISTORY_QUESTIONS[currentQ];
         if (!q) return;
 
+        main.innerHTML = `
+          <article class="question-card">
+            <div class="q-header">
+              <h2>第${currentQ + 1}题｜${q.topic}</h2>
+              <div class="q-score">分值：${q.score}分</div>
+            </div>
+            <div class="q-body">${q.stem.replace(/\n/g, '<br>')}</div>
+            ${q.options ? `
+              <div class="q-options">
+                ${q.options.map((opt, i) => `
+                  <label class="option-item">
+                    <input type="radio" name="q${currentQ}" value="${String.fromCharCode(65+i)}" 
+                      ${userAnswers[currentQ] === String.fromCharCode(65+i) ? 'checked' : ''}>
+                    <span class="option-text">${opt}</span>
+                  </label>
+                `).join('')}
+              </div>
+            ` : ''}
+            ${q.type === 'fill' ? `
+              <div class="q-fill">
+                <label>请填写答案：<input type="text" id="fill-input" value="${userAnswers[currentQ] || ''}" placeholder="例如：海贝、白银…"></label>
+              </div>
+            ` : ''}
+            ${q.type === 'short' ? `
+              <div class="q-short">
+                <label>请简答（支持中文）：<textarea id="short-input" rows="4" placeholder="请输入您的答案…">${userAnswers[currentQ] || ''}</textarea></label>
+              </div>
+            ` : ''}
+            <div class="q-actions">
+              <button class="btn-submit" data-qid="${currentQ}">✅ 提交本题</button>
+              ${currentQ > 0 ? `<button class="btn-skip">⏭ 跳过</button>` : ''}
+            </div>
+          </article>
+        `;
+
+        // 绑定提交事件
+        document.querySelector('.btn-submit').addEventListener('click', () => {
+          const input = document.getElementById('fill-input') || document.getElementById('short-input');
+          let ans = '';
+          if (q.options) {
+            ans = document.querySelector(`input[name="q${currentQ}"]:checked`)?.value || '';
+          } else if (input) {
+            ans = input.value.trim();
+          }
+          userAnswers[currentQ] = ans;
+          checkAnswer(currentQ, ans);
+          updateProgress();
+        });
+
+        // 跳过按钮
+        const skipBtn = document.querySelector('.btn-skip');
+        if (skipBtn) skipBtn.onclick = () => {
+          userAnswers[currentQ] = 'SKIPPED';
+          updateProgress();
+          goToNext();
+        };
+      }
+
+      // 判分逻辑（严格匹配标准答案）
+      function checkAnswer(qIndex, userAns) {
+        const q = SH_HISTORY_QUESTIONS[qIndex];
+        const std = Array.isArray(q.answer) ? q.answer : [q.answer];
+        const isCorrect = std.some(a => a.toLowerCase().trim() === userAns.toLowerCase().trim());
+        if (isCorrect) {
+          correctCount++;
+        }
+      }
+
+      // 更新顶部进度
+      function updateProgress() {
+        const total = SH_HISTORY_QUESTIONS.length;
+        const score = Object.keys(userAnswers).filter(k => userAnswers[k] !== 'SKIPPED').length;
+        const accuracy = total > 0 ? Math.round((correctCount / total) * 100) : 0;
+        
+        scoreEl.textContent = correctCount;
+        totalEl.textContent = total;
+        accuracyEl.textContent = `${accuracy}%`;
+      }
+
+      // 导航
+      function goToPrev() { if (currentQ > 0) currentQ--; }
+      function goToNext() { if (currentQ < SH_HISTORY_QUESTIONS.length - 1) currentQ++; }
+
+      prevBtn.onclick = () => { goToPrev(); renderQuestion(); };
+      nextBtn.onclick = () => { goToNext(); renderQuestion(); };
+      resetBtn.onclick = () => {
+        currentQ = 0;
+        userAnswers = {};
+        correctCount = 0;
+        updateProgress();
+        renderQuestion();
+      };
+
+      // 初始化
+      totalEl.textContent = SH_HISTORY_QUESTIONS.length;
+      updateProgress();
+      renderQuestion();
+    });
+  </script>
+</body>
+</html>
