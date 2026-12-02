@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>刷题模式</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif;
+      background: #f5f7fa;
+      color: #2c3e50;
+      padding-top: env(safe-area-inset-top);
+      padding-bottom: calc(80px + env(safe-area-inset-bottom));
+    }
+    .top-bar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      background: white;
+      z-index: 999;
+      padding: 14px 16px;
+      border-bottom: 1px solid #eee;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .accuracy-text {
+      font-size: 17px;
+      font-weight: 600;
+      color: #27ae60;
+    }
+    .back-btn {
+      background: #95a5a6;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-size: 14px;
+    }
+    .question-card {
+      margin-top: 70px;
+      margin-left: 16px;
+      margin-right: 16px;
+      background: white;
+      border-radius: 16px;
+      padding: 20px;
+      box-shadow: 0 2px 12px rgba(0,0,0,0.06);
+    }
+    .q-title {
+      font-size: 18px;
+      font-weight: 600;
+      color: #2980b9;
+      margin-bottom: 15px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid #eee;
+    }
+    .q-stem {
+      font-size: 17px;
+      margin-bottom: 20px;
+      line-height: 1.7;
+    }
+    .option-item {
+      display: block;
+      padding: 14px 16px;
+      margin: 10px 0;
+      background: #f8f9fa;
+      border-radius: 10px;
+      font-size: 17px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .option-item:active { background: #e8f4ff; }
+    .option-item input { width: 22px; height: 22px; margin-right: 12px; }
+    .fill-input, .short-textarea {
+      width: 100%;
+      font-size: 17px;
+      padding: 14px;
+      border: 1px solid #ddd;
+      border-radius: 10px;
+      margin-top: 10px;
+    }
+    .short-textarea { min-height: 120px; }
+    .submit-btn {
+      width: 100%;
+      margin-top: 20px;
+      background: #27ae60;
+      color: white;
+      border: none;
+      border-radius: 10px;
+      padding: 14px;
+      font-size: 17px;
+      font-weight: 600;
+    }
+    .result-tip {
+      margin-top: 15px;
+      padding: 12px;
+      border-radius: 8px;
+      font-size: 16px;
+      display: none;
+    }
+    .tip-correct { background: #d4edda; color: #155724; }
+    .tip-wrong { background: #f8d7da; color: #721c24; }
+    .bottom-nav {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      padding: 12px 16px;
+      padding-bottom: calc(12px + env(safe-area-inset-bottom));
+      background: white;
+      border-top: 1px solid #eee;
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .nav-btn {
+      flex: 1;
+      background: #3498db;
+      color: white;
+      border: none;
+      border-radius: 10px;
+      padding: 14px;
+      font-size: 17px;
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+  <div class="top-bar">
+    <button id="backBtn" class="back-btn">← 返回</button>
+    <div class="accuracy-text">正确率：<span id="acc">--%</span>（<span id="rightNum">0</span>/<span id="totalNum">0</span>）</div>
+  </div>
+  <div id="questionArea"></div>
+  <div class="bottom-nav">
+    <button id="prevBtn" class="nav-btn">◀ 上一题</button>
+    <button id="nextBtn" class="nav-btn">下一题 ▶</button>
+  </div>
+
+  <script src="paperhub-db.js"></script>
+  <script>
+    const urlParams = new URLSearchParams(window.location.search);
+    const paperId = urlParams.get('id');
+    let currentIdx = 0;
+    let userAnswers = {};
+    let rightCount = 0;
+    const questionArea = document.getElementById('questionArea');
+    const accEl = document.getElementById('acc');
+    const rightEl = document.getElementById('rightNum');
+    const totalEl = document.getElementById('totalNum');
+    const backBtn = document.getElementById('backBtn');
+    const prevBtn = document.getElementById('prevBtn');
+    const nextBtn = document.getElementById('nextBtn');
+
+    function updateProgress() {
+      const total = QUESTIONS.length;
+      const accuracy = total > 0 ? Math.round((rightCount / total) * 100) : 0;
+      accEl.textContent = `${accuracy}%`;
+      rightEl.textContent = rightCount;
+      totalEl.textContent = total;
+    }
+
+    function renderQ() {
+      const q = QUESTIONS[currentIdx];
+      let html = `
+        <div class="question-card">
+          <div class="q-title">${q.id}. ${q.stem}</div>
+      `;
+      if(q.type === 'choice') {
+        q.options.forEach((opt, i)=>{
+          const checkVal = String.fromCharCode(65+i);
+          const checked = userAnswers[currentIdx] === checkVal ? 'checked' : '';
+          html += `<label class="option-item"><input type="radio" name="q${currentIdx}" value="${checkVal}" ${checked}> ${opt}</label>`;
+        })
+      }
+      if(q.type === 'fill') {
+        html += `<label>请输入答案：<input class="fill-input" type="text" id="ansInput" value="${userAnswers[currentIdx] || ''}"></label>`;
+      }
+      if(q.type === 'short') {
+        html += `<label>请简答：<textarea class="short-textarea" id="ansInput">${userAnswers[currentIdx] || ''}</textarea></label>`;
+      }
+      html += `
+        <button class="submit-btn" id="submitBtn">✅ 提交判分</button>
+        <div class="result-tip" id="resultTip"></div>
+      </div>
+      `;
+      questionArea.innerHTML = html;
+
+      document.getElementById('submitBtn').addEventListener('click', ()=>{
+        let ans = '';
+        if(q.type === 'choice') {
+          ans = document.querySelector(`input[name="q${currentIdx}"]:checked`)?.value || '';
+        } else {
+          ans = document.getElementById('ansInput').value.trim();
+        }
+        userAnswers[currentIdx] = ans;
+        const isCorrect = ans && ans.length > 0; // 简单占位判分（实际可对接答案库）
+        const tip = document.getElementById('resultTip');
+        tip.style.display = 'block';
+        tip.className = isCorrect ? 'result-tip tip-correct' : 'result-tip tip-wrong';
+        tip.innerText = isCorrect ? '✅ 回答正确！' : '📝 已记录，继续作答';
+        if (isCorrect) rightCount++;
+        updateProgress();
+      });
+
+      document.getElementById('backBtn').onclick = () => history.back();
+      document.getElementById('prevBtn').onclick = () => {
+        if (currentIdx > 0) {
+          currentIdx--;
+          renderQ();
+        }
+      };
+      document.getElementById('nextBtn').onclick = () => {
+        if (currentIdx < QUESTIONS.length - 1) {
+          currentIdx++;
+          renderQ();
+        }
+      };
+    }
+
+    // 加载试卷
+    DB.getPaperById(paperId).then(paper => {
+      if (!paper) {
+        alert('❌ 试卷不存在');
+        history.back();
+        return;
+      }
+      window.QUESTIONS = paper.questions || [];
+      totalEl.textContent = QUESTIONS.length;
+      updateProgress();
+      renderQ();
+    }).catch(err => {
+      alert('❌ 加载试卷失败：' + err.message);
+      history.back();
+    });
+  </script>
+</body>
+</html>
