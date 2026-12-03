@@ -1,5 +1,7 @@
 // ✅ 全局试卷数据（初始为空，由 data.js 或用户上传填充）
-let PAPERS = [];
+let PAPERS = (typeof window !== 'undefined' && Array.isArray(window.DEFAULT_PAPERS))
+  ? window.DEFAULT_PAPERS.slice()
+  : [];
 
 // 初始化
 document.addEventListener('DOMContentLoaded', () => {
@@ -202,7 +204,10 @@ function resetPaper() {
   renderPaperDetail(paperIndex);
 }
 
-// 处理上传的 JSON / JSONL 试卷文件
+// 处理上传的 JSON 试卷文件
+// 兼容两种常见格式：
+// 1. 试卷数组：[{ title, questions: [...] }, ...]
+// 2. 单个试卷对象：{ title, questions: [...] }
 function handleFileUpload(e) {
   const file = e.target.files[0];
   if (!file) return;
@@ -210,67 +215,42 @@ function handleFileUpload(e) {
   const reader = new FileReader();
   reader.onload = function (event) {
     try {
-      const text = (event.target.result || '').trim();
-      if (!text) {
-        alert('❌ 文件为空');
-        return;
-      }
+      let json = JSON.parse(event.target.result);
 
-      let papers = [];
-
-      // 判断是否为 JSONL（每行一个独立 JSON 对象）
-      const isJsonl = file.name.toLowerCase().endsWith('.jsonl') ||
-                      (text.includes('\n') && !text.trimStart().startsWith('['));
-
-      if (isJsonl) {
-        // 按行解析 JSONL
-        const lines = text.split(/\r?\n/).map(l => l.trim()).filter(l => l);
-        for (let i = 0; i < lines.length; i++) {
-          try {
-            const obj = JSON.parse(lines[i]);
-            if (obj && obj.questions && Array.isArray(obj.questions)) {
-              papers.push(obj);
-            } else {
-              console.warn(`第 ${i + 1} 行缺少 questions 字段，已跳过`);
-            }
-          } catch (lineErr) {
-            console.warn(`第 ${i + 1} 行解析失败:`, lineErr.message);
-          }
-        }
-        if (papers.length === 0) {
-          alert('❌ JSONL 中没有解析出有效试卷（每行需要是一个包含 questions 的对象）');
-          return;
-        }
-      } else {
-        // 标准 JSON 解析
-        const json = JSON.parse(text);
-        if (Array.isArray(json)) {
-          papers = json;
-        } else if (json && json.questions) {
-          // 兼容单份试卷对象
-          papers = [json];
+      // 统一成数组
+      if (!Array.isArray(json)) {
+        // 单个试卷对象
+        if (json && typeof json === 'object' && Array.isArray(json.questions)) {
+          json = [json];
         } else {
-          alert('❌ 无效试卷格式：请确保是试卷数组，或单个包含 questions 的对象');
+          alert('❌ 无效试卷格式：请上传包含 questions 字段的试卷对象，或试卷数组');
           return;
         }
       }
 
-      // 最终校验
-      const valid = papers.filter(p => p && Array.isArray(p.questions) && p.questions.length > 0);
-      if (valid.length === 0) {
-        alert('❌ 没有找到有效试卷（需要包含 questions 数组）');
+      // 过滤掉无效项
+      const validPapers = json.filter(p => p && Array.isArray(p.questions) && p.questions.length > 0);
+      if (validPapers.length === 0) {
+        alert('❌ 无效试卷格式：未找到有效的试卷（需要 questions 数组且非空）');
         return;
       }
 
-      PAPERS = [...PAPERS, ...valid];
+      PAPERS = [...PAPERS, ...validPapers];
       localStorage.setItem('PAPERS', JSON.stringify(PAPERS));
       renderPaperList();
-      alert(`✅ 成功导入 ${valid.length} 份试卷！`);
+      alert(`✅ 成功导入 ${validPapers.length} 份试卷！`);
+      // 清空 input，方便重复上传同一文件
+      e.target.value = '';
     } catch (err) {
       alert('❌ 解析失败：' + err.message);
+      e.target.value = '';
     }
   };
-  reader.readAsText(file, 'UTF-8');
+  reader.onerror = function () {
+    alert('❌ 文件读取失败，请重试');
+    e.target.value = '';
+  };
+  reader.readAsText(file, 'UTF-8'); // 明确指定 UTF-8，避免中文乱码
 }
 
 // 尝试从 localStorage 恢复试卷（首次加载时）
