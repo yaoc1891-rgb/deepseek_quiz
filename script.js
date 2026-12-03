@@ -1,7 +1,5 @@
 // ✅ 全局试卷数据（初始为空，由 data.js 或用户上传填充）
-let PAPERS = (typeof window !== 'undefined' && Array.isArray(window.DEFAULT_PAPERS))
-  ? window.DEFAULT_PAPERS.slice()
-  : [];
+let PAPERS = [];
 
 // 初始化
 document.addEventListener('DOMContentLoaded', () => {
@@ -205,9 +203,6 @@ function resetPaper() {
 }
 
 // 处理上传的 JSON 试卷文件
-// 兼容两种常见格式：
-// 1. 试卷数组：[{ title, questions: [...] }, ...]
-// 2. 单个试卷对象：{ title, questions: [...] }
 function handleFileUpload(e) {
   const file = e.target.files[0];
   if (!file) return;
@@ -215,42 +210,41 @@ function handleFileUpload(e) {
   const reader = new FileReader();
   reader.onload = function (event) {
     try {
-      let json = JSON.parse(event.target.result);
+      const parsed = JSON.parse(event.target.result);
 
-      // 统一成数组
-      if (!Array.isArray(json)) {
-        // 单个试卷对象
-        if (json && typeof json === 'object' && Array.isArray(json.questions)) {
-          json = [json];
-        } else {
-          alert('❌ 无效试卷格式：请上传包含 questions 字段的试卷对象，或试卷数组');
-          return;
-        }
+      // 同时兼容：试卷数组、单份试卷对象，以及常见的 { papers: [...] } 包装格式
+      let imported;
+      if (Array.isArray(parsed)) {
+        imported = parsed;
+      } else if (parsed && Array.isArray(parsed.papers)) {
+        imported = parsed.papers;
+      } else if (parsed && Array.isArray(parsed.questions)) {
+        imported = [parsed];
+      } else {
+        throw new Error('未找到试卷题目。JSON 顶层应为试卷对象、试卷数组，或包含 papers 数组的对象。');
       }
 
-      // 过滤掉无效项
-      const validPapers = json.filter(p => p && Array.isArray(p.questions) && p.questions.length > 0);
-      if (validPapers.length === 0) {
-        alert('❌ 无效试卷格式：未找到有效的试卷（需要 questions 数组且非空）');
-        return;
+      if (!imported.length || imported.some(p => !p || !Array.isArray(p.questions) || p.questions.length === 0)) {
+        throw new Error('试卷格式不完整：每份试卷都必须包含非空 questions 数组。');
       }
 
-      PAPERS = [...PAPERS, ...validPapers];
+      // 兼容部分题库使用 name 作为试卷标题
+      imported = imported.map((paper, index) => ({
+        ...paper,
+        title: paper.title || paper.name || `导入试卷 ${index + 1}`
+      }));
+
+      PAPERS = [...PAPERS, ...imported];
       localStorage.setItem('PAPERS', JSON.stringify(PAPERS));
       renderPaperList();
-      alert(`✅ 成功导入 ${validPapers.length} 份试卷！`);
-      // 清空 input，方便重复上传同一文件
-      e.target.value = '';
+      alert(`✅ 成功导入 ${imported.length} 份试卷！`);
     } catch (err) {
       alert('❌ 解析失败：' + err.message);
-      e.target.value = '';
     }
   };
-  reader.onerror = function () {
-    alert('❌ 文件读取失败，请重试');
-    e.target.value = '';
-  };
-  reader.readAsText(file, 'UTF-8'); // 明确指定 UTF-8，避免中文乱码
+  reader.readAsText(file, 'UTF-8');
+  // 允许用户修正文件后再次选择同一个文件
+  e.target.value = '';
 }
 
 // 尝试从 localStorage 恢复试卷（首次加载时）
