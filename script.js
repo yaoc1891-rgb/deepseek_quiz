@@ -202,7 +202,7 @@ function resetPaper() {
   renderPaperDetail(paperIndex);
 }
 
-// 处理上传的 JSON 试卷文件
+// 处理上传的 JSON / JSONL 试卷文件
 function handleFileUpload(e) {
   const file = e.target.files[0];
   if (!file) return;
@@ -210,21 +210,67 @@ function handleFileUpload(e) {
   const reader = new FileReader();
   reader.onload = function (event) {
     try {
-      const json = JSON.parse(event.target.result);
-      // 简单校验
-      if (!Array.isArray(json) || json.length === 0 || !json[0].questions) {
-        alert('❌ 无效试卷格式：请确保是符合规范的试卷 JSON 数组（见 README）');
+      const text = (event.target.result || '').trim();
+      if (!text) {
+        alert('❌ 文件为空');
         return;
       }
-      PAPERS = [...PAPERS, ...json];
+
+      let papers = [];
+
+      // 判断是否为 JSONL（每行一个独立 JSON 对象）
+      const isJsonl = file.name.toLowerCase().endsWith('.jsonl') ||
+                      (text.includes('\n') && !text.trimStart().startsWith('['));
+
+      if (isJsonl) {
+        // 按行解析 JSONL
+        const lines = text.split(/\r?\n/).map(l => l.trim()).filter(l => l);
+        for (let i = 0; i < lines.length; i++) {
+          try {
+            const obj = JSON.parse(lines[i]);
+            if (obj && obj.questions && Array.isArray(obj.questions)) {
+              papers.push(obj);
+            } else {
+              console.warn(`第 ${i + 1} 行缺少 questions 字段，已跳过`);
+            }
+          } catch (lineErr) {
+            console.warn(`第 ${i + 1} 行解析失败:`, lineErr.message);
+          }
+        }
+        if (papers.length === 0) {
+          alert('❌ JSONL 中没有解析出有效试卷（每行需要是一个包含 questions 的对象）');
+          return;
+        }
+      } else {
+        // 标准 JSON 解析
+        const json = JSON.parse(text);
+        if (Array.isArray(json)) {
+          papers = json;
+        } else if (json && json.questions) {
+          // 兼容单份试卷对象
+          papers = [json];
+        } else {
+          alert('❌ 无效试卷格式：请确保是试卷数组，或单个包含 questions 的对象');
+          return;
+        }
+      }
+
+      // 最终校验
+      const valid = papers.filter(p => p && Array.isArray(p.questions) && p.questions.length > 0);
+      if (valid.length === 0) {
+        alert('❌ 没有找到有效试卷（需要包含 questions 数组）');
+        return;
+      }
+
+      PAPERS = [...PAPERS, ...valid];
       localStorage.setItem('PAPERS', JSON.stringify(PAPERS));
       renderPaperList();
-      alert(`✅ 成功导入 ${json.length} 份试卷！`);
+      alert(`✅ 成功导入 ${valid.length} 份试卷！`);
     } catch (err) {
       alert('❌ 解析失败：' + err.message);
     }
   };
-  reader.readAsText(file);
+  reader.readAsText(file, 'UTF-8');
 }
 
 // 尝试从 localStorage 恢复试卷（首次加载时）
